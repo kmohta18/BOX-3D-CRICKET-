@@ -1075,7 +1075,17 @@ export function createDetailedCricketBatMesh() {
     metalness: 0.04
   });
 
-  const bladeGeo = new THREE.BoxGeometry(0.108, 0.55, 0.025);
+  const bladeGeo = new THREE.BoxGeometry(0.108, 0.55, 0.025, 4, 12, 1);
+  const blade = bladeGeo.attributes.position;
+  for (let i = 0; i < blade.count; i++) {
+    const x = blade.getX(i);
+    const y = blade.getY(i);
+    const shoulder = THREE.MathUtils.smoothstep(y, 0.17, 0.275);
+    const toe = 1 - THREE.MathUtils.smoothstep(y, -0.275, -0.23);
+    blade.setXY(i, x * (1 - 0.62 * shoulder - 0.09 * toe),
+      y + toe * 0.009 * (x / 0.054) ** 2);
+  }
+  bladeGeo.computeVertexNormals();
   const bladeMesh = new THREE.Mesh(bladeGeo, willowMat);
   bladeMesh.position.set(0, -0.335, 0.004);
   bladeMesh.castShadow = true;
@@ -1160,72 +1170,40 @@ export function createDetailedCricketBallMesh() {
     ctx.fillRect(Math.random() * 512, Math.random() * 256, 2, 2);
   }
 
-  // Authentic stitched primary seam band + center dark valley
-  ctx.fillStyle = '#fffbeb';
-  ctx.fillRect(0, 118, 512, 20);
-  ctx.fillStyle = '#7f1d1d';
-  ctx.fillRect(0, 124, 512, 8);
-
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 2.2;
-  for (let x = 0; x < 512; x += 9) {
-    ctx.beginPath();
-    ctx.moveTo(x, 115);
-    ctx.lineTo(x + 4, 123);
-    ctx.moveTo(x, 141);
-    ctx.lineTo(x + 4, 133);
-    ctx.stroke();
+  // Six rows of waxed thread straddle one raised equatorial seam.
+  ctx.fillStyle = '#641729';
+  ctx.fillRect(0, 127, 512, 2);
+  ctx.strokeStyle = '#eadbbf';
+  ctx.lineWidth = 1.6;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  for (const offset of [-9, -6, -3, 3, 6, 9]) {
+    for (let x = -4; x < 512; x += 8) {
+      ctx.moveTo(x, 128 + offset);
+      ctx.lineTo(x + 4, 128 + offset + Math.sign(offset));
+    }
   }
+  ctx.stroke();
 
   const leatherMap = new THREE.CanvasTexture(leatherCanvas);
   leatherMap.colorSpace = THREE.SRGBColorSpace;
 
   const leatherMat = new THREE.MeshPhysicalMaterial({
     map: leatherMap,
-    roughness: 0.22,
-    metalness: 0.04,
-    clearcoat: 0.92,
-    clearcoatRoughness: 0.14,
-    emissive: 0x9f1239,
-    emissiveMap: leatherMap,
-    emissiveIntensity: 0.28
+    roughness: 0.36,
+    metalness: 0,
+    clearcoat: 0.60,
+    clearcoatRoughness: 0.26
   });
 
   const sphereMesh = new THREE.Mesh(new THREE.SphereGeometry(0.052, 24, 18), leatherMat);
   sphereMesh.castShadow = true;
   ballGroup.add(sphereMesh);
 
-  const seamMat = new THREE.MeshStandardMaterial({
-    color: 0xfefce8,
-    roughness: 0.42,
-    emissive: 0xfefce8,
-    emissiveIntensity: 0.16
-  });
-
-  const seamRingLeft = new THREE.Mesh(new THREE.TorusGeometry(0.0524, 0.003, 8, 36), seamMat);
-  seamRingLeft.position.z = -0.0034;
-  ballGroup.add(seamRingLeft);
-
-  const seamRingRight = new THREE.Mesh(new THREE.TorusGeometry(0.0524, 0.003, 8, 36), seamMat);
-  seamRingRight.position.z = 0.0034;
-  ballGroup.add(seamRingRight);
-
-  // Subtle compact visibility glint for 150 km/h tracking without arcade neon orb look
-  const gc = document.createElement('canvas');
-  gc.width = gc.height = 64;
-  const gx = gc.getContext('2d');
-  const gg = gx.createRadialGradient(32, 32, 3, 32, 32, 30);
-  gg.addColorStop(0, 'rgba(255,230,235,0.55)');
-  gg.addColorStop(0.45, 'rgba(244,63,94,0.20)');
-  gg.addColorStop(1, 'rgba(225,29,72,0)');
-  gx.fillStyle = gg;
-  gx.fillRect(0, 0, 64, 64);
-  const glow = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: new THREE.CanvasTexture(gc), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0.42
-  }));
-  glow.scale.setScalar(0.18);
-  glow.renderOrder = 5;
-  ballGroup.add(glow);
+  const seamMat = new THREE.MeshStandardMaterial({ color: 0x912535, roughness: 0.52 });
+  const seam = new THREE.Mesh(new THREE.TorusGeometry(0.052, 0.0009, 5, 48), seamMat);
+  seam.rotation.x = Math.PI / 2;
+  ballGroup.add(seam);
 
   return { ballGroup, leatherMat };
 }
