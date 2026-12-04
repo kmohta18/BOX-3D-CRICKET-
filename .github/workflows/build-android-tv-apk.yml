@@ -9,6 +9,14 @@ on:
         default: "https://kmohta18.github.io/BOX-3D-CRICKET-/"
   push:
     paths:
+      - "*.html"
+      - "*.js"
+      - "*.css"
+      - "assets/**"
+      - "src/**"
+      - "fonts/**"
+      - "icons/**"
+      - "manifest.webmanifest"
       - "android-tv-apk/**"
       - ".github/workflows/**"
 
@@ -59,18 +67,15 @@ jobs:
 
       - name: Build Android TV Debug APK
         working-directory: android-tv-apk
-        run: |
-          URL="${{ github.event.inputs.game_url || 'https://kmohta18.github.io/BOX-3D-CRICKET-/' }}"
-          gradle assembleDebug -PappUrl="$URL" --no-daemon
+        env:
+          GAME_URL: ${{ inputs.game_url || (github.ref_name == 'main' && 'https://kmohta18.github.io/BOX-3D-CRICKET-/' || 'local') }}
+        run: gradle assembleDebug -PappUrl="$GAME_URL" --no-daemon
 
       - name: Ensure /apks/BoxCricket3D.apk Exists
         run: |
           mkdir -p apks
-          if [ ! -f apks/BoxCricket3D.apk ] && [ -f android-tv-apk/app/build/outputs/apk/debug/app-debug.apk ]; then
-            cp android-tv-apk/app/build/outputs/apk/debug/app-debug.apk apks/BoxCricket3D.apk
-          fi
-          cp apks/BoxCricket3D.apk BoxCricket3D.apk
-          ls -lh apks/BoxCricket3D.apk BoxCricket3D.apk
+          cp android-tv-apk/app/build/outputs/apk/debug/app-debug.apk apks/BoxCricket3D.apk
+          ls -lh apks/BoxCricket3D.apk
 
       - name: Upload BoxCricket3D.apk Artifact
         uses: actions/upload-artifact@v4

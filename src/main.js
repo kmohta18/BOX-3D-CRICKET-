@@ -1,44 +1,5 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-
-const BroadcastDOFShader = {
-  name: 'BroadcastDOFShader',
-  uniforms: {
-    tDiffuse: { value: null },
-    focus: { value: 24.0 },
-    aperture: { value: 0.0012 }
-  },
-  vertexShader: /* glsl */ `
-    varying vec2 vUv;
-    void main() {
-      vUv = uv;
-      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-    }
-  `,
-  fragmentShader: /* glsl */ `
-    uniform sampler2D tDiffuse;
-    uniform float focus;
-    uniform float aperture;
-    varying vec2 vUv;
-    void main() {
-      vec2 distFromCenter = vUv - vec2(0.5, 0.48);
-      float lensRadius = smoothstep(0.28, 0.72, length(distFromCenter));
-      float r = clamp(lensRadius * aperture * 6.0, 0.0, 0.0045);
-      vec4 c = texture2D(tDiffuse, vUv) * 0.44;
-      c += texture2D(tDiffuse, vUv + vec2(r, 0.0)) * 0.14;
-      c += texture2D(tDiffuse, vUv - vec2(r, 0.0)) * 0.14;
-      c += texture2D(tDiffuse, vUv + vec2(0.0, r)) * 0.14;
-      c += texture2D(tDiffuse, vUv - vec2(0.0, r)) * 0.14;
-      gl_FragColor = c;
-    }
-  `
-};
-
 import {
   BallPhysics,
   PITCH_HALF_LENGTH,
@@ -126,7 +87,10 @@ export class BoxCricketApp {
     this.batting.screenRightSign = 1;
     this.bowling.screenRightSign = 1;
     this.targetFps = 60;
-    this.lastFrameTime = 0;
+    this.nextFrameTime = 0;
+    this.renderResolution = 'auto';
+    this.renderScale = 1;
+    this.frameSample = { previousTime: 0, frames: 0, slowFrames: 0, elapsed: 0, stableWindows: 0 };
     this.graphicsQuality = 'high'; // 'low' | 'medium' | 'high'
     this.qualityPreset = 'high';
     this.dofEnabled = true;
@@ -287,7 +251,10 @@ export class BoxCricketApp {
 
   initThree() {
     const isHeadless = navigator.webdriver || /HeadlessChrome/i.test(navigator.userAgent);
-    this.isHeadless = isHeadless;
+    const isTv = /BoxCricketAndroidTV|Smart.?TV|Tizen|Web[O0]S|Android\s*TV|GoogleTV|BRAVIA|NetCast|HbbTV|VIDAA|FireTV|AFT/i.test(navigator.userAgent)
+      || (/Android|Linux (arm|aarch64)/i.test(navigator.userAgent) && !navigator.maxTouchPoints);
+
+    document.documentElement.classList.toggle('tv-rendering', isTv);
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x090f1d);
@@ -303,14 +270,15 @@ export class BoxCricketApp {
     this.camera.lookAt(0, 1.0, 5.0);
 
     this.renderer = new THREE.WebGLRenderer({
-      antialias: !isHeadless,
+      antialias: !isHeadless && !isTv,
       powerPreference: 'high-performance'
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.15;
-    this.renderer.setPixelRatio(isHeadless ? 1 : Math.min(window.devicePixelRatio, 2));
-    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.renderer.domElement.style.width = '100%';
+    this.renderer.domElement.style.height = '100%';
+    this.updateRendererResolution();
     this.renderer.shadowMap.enabled = false;
 
     this.canvasContainer.appendChild(this.renderer.domElement);
@@ -319,7 +287,7 @@ export class BoxCricketApp {
     this.renderer.domElement.addEventListener('webglcontextlost', (e) => e.preventDefault());
 
     // Balanced 3-Point Stadium & Sun Lighting Rig
-    this.hemiLight = new THREE.HemisphereLight(0x93c5fd, 0x14532d, 0.78);
+    this.hemiLight = new THREE.HemisphereLight(0xd9e7ff, 0x74634c, 0.78);
     this.hemiLight.position.set(0, 60, 0);
     this.scene.add(this.hemiLight);
 
@@ -328,7 +296,7 @@ export class BoxCricketApp {
     this.keyLight.castShadow = false;
     this.scene.add(this.keyLight);
 
-    this.rimLight = new THREE.DirectionalLight(0x38bdf8, 0.85);
+    this.rimLight = new THREE.DirectionalLight(0xd6e6ff, 0.58);
     this.rimLight.position.set(-30, 32, 35);
     this.scene.add(this.rimLight);
 
@@ -345,28 +313,58 @@ export class BoxCricketApp {
 
   updateRendererResolution() {
     if (!this.renderer) return;
-    const w = window.innerWidth;
-    const h = window.innerHeight;
-    const preset = this.graphicsQuality || 'high';
-    const dpr = window.devicePixelRatio || 1;
-    // Cap maximum internal framebuffer pixels so 1080p/4K Smart TVs never choke on 4K fill-rate
-    const maxLongEdge = preset === 'low' ? 1366 : preset === 'medium' ? 1600 : 1920;
-    const scaleCap = Math.min(1.0, maxLongEdge / Math.max(w, h, 1));
-    const targetRatio =
-      this.isHeadless || preset === 'low'
-        ? Math.min(1.0, scaleCap)
-        : preset === 'medium'
-          ? Math.min(dpr, 1.25) * scaleCap
-          : Math.min(dpr, 1.65) * scaleCap;
-    this.renderer.setPixelRatio(Math.max(0.65, targetRatio));
-    this.renderer.setSize(w, h);
-    if (this.composer && preset !== 'low') {
-      this.composer.setPixelRatio(Math.max(0.65, targetRatio));
-      this.composer.setSize(w, h);
+    const width = Math.max(window.innerWidth, 1);
+    const height = Math.max(window.innerHeight, 1);
+    const automatic = this.renderResolution === 'auto';
+    const maxShortEdge = automatic
+      ? { low: 720, medium: 900, high: 1080 }[this.graphicsQuality] || 1080
+      : this.renderResolution === '720p' ? 720 : 1080;
+    const maxLongEdge = maxShortEdge * 16 / 9;
+    const pixelRatio = Math.min(window.devicePixelRatio || 1,
+      maxShortEdge / Math.min(width, height), maxLongEdge / Math.max(width, height));
+    const ratio = pixelRatio * (automatic ? this.renderScale : 1);
+    this.renderer.setDrawingBufferSize(width, height, ratio);
+  }
+
+  resetFrameSample() {
+    Object.assign(this.frameSample, {
+      previousTime: 0, frames: 0, slowFrames: 0, elapsed: 0, stableWindows: 0
+    });
+  }
+
+  updateAutoResolution(nowMs) {
+    if (this.renderResolution !== 'auto' || this.targetFps !== 60 || document.hidden) return;
+
+    const sample = this.frameSample;
+    const frameMs = nowMs - sample.previousTime;
+    const hadPreviousFrame = sample.previousTime > 0;
+    sample.previousTime = nowMs;
+    // Tab switches and long OS stalls should not determine the render scale.
+    if (!hadPreviousFrame || frameMs > 250) return;
+
+    sample.frames++;
+    sample.elapsed += frameMs;
+    if (frameMs > 22) sample.slowFrames++;
+    if (sample.elapsed < 1500) return;
+
+    const slowRatio = sample.slowFrames / sample.frames;
+    const previousScale = this.renderScale;
+    if (slowRatio >= 0.15 && sample.elapsed / sample.frames > 18) {
+      this.renderScale = Math.max(0.55, previousScale - 0.1);
+      sample.stableWindows = 0;
+    } else if (slowRatio < 0.02 && sample.elapsed / sample.frames < 17.8) {
+      sample.stableWindows++;
+      if (sample.stableWindows >= 3) {
+        this.renderScale = Math.min(1, previousScale + 0.05);
+        sample.stableWindows = 0;
+      }
+    } else {
+      sample.stableWindows = 0;
     }
-    if (this.bloomPass) {
-      this.bloomPass.resolution.set(Math.floor(w * 0.4), Math.floor(h * 0.4));
-    }
+    sample.frames = 0;
+    sample.elapsed = 0;
+    sample.slowFrames = 0;
+    if (this.renderScale !== previousScale) this.updateRendererResolution();
   }
 
   initPostProcessing() {
@@ -1917,10 +1915,10 @@ export class BoxCricketApp {
         this.scene.background = this.hdriEnvMap;
         this.scene.backgroundBlurriness = 0.08;
       } else {
-        this.scene.background = new THREE.Color(0x38bdf8);
+        this.scene.background = new THREE.Color(0x9bbbd3);
       }
-      this.scene.fog.color.setHex(0xbae6fd);
-      this.keyLight.color.setHex(0xffffff);
+      this.scene.fog.color.setHex(0xb9cbd8);
+      this.keyLight.color.setHex(0xfff2dc);
       this.keyLight.intensity = 2.35;
       this.hemiLight.intensity = 0.88;
       this.outfieldMat.color.setHex(0xffffff);
@@ -2147,7 +2145,8 @@ export class BoxCricketApp {
   applyGraphicsQualityPreset(preset = 'high') {
     this.graphicsQuality = preset;
     this.qualityPreset = preset;
-    if (this.isHeadless) return;
+    this.renderScale = 1;
+    this.resetFrameSample();
 
     this.renderer.shadowMap.enabled = false;
     this.keyLight.castShadow = false;
@@ -2156,14 +2155,13 @@ export class BoxCricketApp {
     this.updateRendererResolution();
   }
 
-  applyGraphicsSettings(res = '1080p', fps = '60') {
-    this.targetFps = Number(fps) || 60;
-    if (this.isHeadless) return;
-    if (res === '720p') {
-      this.renderer.setPixelRatio(Math.min(1.0, 1280 / Math.max(window.innerWidth, 1)));
-    } else {
-      this.updateRendererResolution();
-    }
+  applyGraphicsSettings(res = 'auto', fps = '60') {
+    this.targetFps = Number(fps) === 30 ? 30 : 60;
+    this.nextFrameTime = 0;
+    this.renderResolution = res;
+    this.renderScale = 1;
+    this.resetFrameSample();
+    this.updateRendererResolution();
   }
 
   selectShotMode(mode) {
@@ -3544,7 +3542,7 @@ export class BoxCricketApp {
       this.skipReplay();
     }
     this.practiceMachine = machineType || 'mix';
-    this.ui.closeAllModals();
+    this.ui.closeAllModals(true);
     const modeSel = document.getElementById('setup-mode');
     const prevMode = modeSel?.value || 'run_chase';
 
@@ -5028,11 +5026,11 @@ export class BoxCricketApp {
   animate(nowMs) {
     requestAnimationFrame(this.animate);
 
-    const minInterval = 1000 / this.targetFps;
-    if (this.targetFps === 30 && nowMs - this.lastFrameTime < minInterval - 2) {
-      return;
-    }
-    this.lastFrameTime = nowMs;
+    const frameInterval = 1000 / this.targetFps;
+    if (nowMs + 1 < this.nextFrameTime) return;
+    this.nextFrameTime = this.nextFrameTime > nowMs - frameInterval
+      ? this.nextFrameTime + frameInterval
+      : nowMs + frameInterval;
 
     const rawDt = this.clock.getDelta();
     const maxStep = this.physics?.state === 'bowled' ? 0.033 : 0.05;
@@ -5054,6 +5052,7 @@ export class BoxCricketApp {
     // whenever the user opens the Corner Menu or any Modal!
     // Throttle background 3D rendering to ~15 FPS while in menus so TV remote navigation is instant.
     if (this.net.disconnectPaused || this.ui.cornerMenuOpen || this.ui.isAnyModalOpen()) {
+      if (this.frameSample.previousTime) this.resetFrameSample();
       this.net.updateHeartbeat();
       this.updateCoinToss3D(dt);
       if (!this._lastMenuRenderMs || nowMs - this._lastMenuRenderMs >= 64) {
@@ -5064,8 +5063,7 @@ export class BoxCricketApp {
       return;
     }
 
-    // FPS Watchdog disabled: user wants full graphics; we trust TV browser performance tuning instead
-    // (Previously auto-dropped preset on slow frames — removed per user request)
+    this.updateAutoResolution(nowMs);
 
     // Cinematic slow motion (stumps flying etc.) - eases back to normal speed
     if (this.slowMoUntil && performance.now() < this.slowMoUntil) {
@@ -5599,10 +5597,12 @@ export class BoxCricketApp {
 
     // Record frames during delivery, hit, and boundary_flight for Slow-Motion Highlight Replays
     if (
-      this.physics.state === 'bowled' ||
-      this.physics.state === 'hit' ||
-      this.physics.state === 'fielded' ||
-      this.physics.state === 'boundary_flight'
+      this.replaySetting !== 'off' && (
+        this.physics.state === 'bowled' ||
+        this.physics.state === 'hit' ||
+        this.physics.state === 'fielded' ||
+        this.physics.state === 'boundary_flight'
+      )
     ) {
       const batPivot = this.strikerMesh?.userData?.batPivot;
       this.replayFrames.push({

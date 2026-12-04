@@ -2273,7 +2273,7 @@ export class UIManager {
     });
 
     document.getElementById('setting-fps')?.addEventListener('change', (e) => {
-      this.app.applyGraphicsSettings(document.getElementById('setting-resolution')?.value || '1080p', e.target.value);
+      this.app.applyGraphicsSettings(document.getElementById('setting-resolution')?.value || 'auto', e.target.value);
     });
 
     document.getElementById('setting-ui-size')?.addEventListener('change', (e) => {

@@ -1573,3 +1573,9 @@
   75% { opacity: 1; }
   100% { opacity: 0; transform: translate(-50%, -56%) scale(1); }
 }
+
+/* Avoid blurring the changing WebGL framebuffer behind the TV HUD. */
+.tv-rendering :is(.backdrop-blur-sm, .backdrop-blur-md) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}

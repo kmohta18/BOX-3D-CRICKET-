@@ -965,14 +965,14 @@ export class StadiumCrowdAnimator {
     const countA = Math.ceil(denseCount * 0.5);
     const countB = denseCount - countA;
 
-    const torsoGeo = new THREE.CylinderGeometry(0.24, 0.30, 0.68, 7);
+    const torsoGeo = new THREE.CylinderGeometry(0.24, 0.30, 0.68, 5);
     torsoGeo.scale(1.24, 1.0, 0.76);
-    const torsoMat = new THREE.MeshStandardMaterial({ roughness: 0.56, metalness: 0.04 });
+    const torsoMat = new THREE.MeshLambertMaterial();
     const torsoInstA = new THREE.InstancedMesh(torsoGeo, torsoMat, countA);
     const torsoInstB = new THREE.InstancedMesh(torsoGeo, torsoMat, countB);
 
-    const headGeo = new THREE.SphereGeometry(0.185, 8, 6);
-    const headMat = new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0.03 });
+    const headGeo = new THREE.SphereGeometry(0.185, 5, 4);
+    const headMat = new THREE.MeshLambertMaterial();
     const headInstA = new THREE.InstancedMesh(headGeo, headMat, countA);
     const headInstB = new THREE.InstancedMesh(headGeo, headMat, countB);
 

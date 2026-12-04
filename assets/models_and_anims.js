@@ -1249,10 +1249,10 @@ export function createOutfieldGrassTextures(renderer) {
 
   // Rich broadcast stadium turf base gradient (brighter curated infield, deep lush outer boundary)
   const baseGrad = ctx.createRadialGradient(half, half, 40, half, half, half);
-  baseGrad.addColorStop(0.0, isProHD ? '#1e8c45' : '#186a37');
-  baseGrad.addColorStop(0.45, isProHD ? '#197b3d' : '#155c30');
-  baseGrad.addColorStop(0.86, isProHD ? '#156a34' : '#114d28');
-  baseGrad.addColorStop(1.0, '#124626');
+  baseGrad.addColorStop(0.0, isProHD ? '#48793b' : '#386332');
+  baseGrad.addColorStop(0.45, isProHD ? '#3d7135' : '#315d2e');
+  baseGrad.addColorStop(0.86, isProHD ? '#356435' : '#2a512b');
+  baseGrad.addColorStop(1.0, '#254728');
   ctx.fillStyle = baseGrad;
   ctx.fillRect(0, 0, size, size);
 
@@ -1269,12 +1269,16 @@ export function createOutfieldGrassTextures(renderer) {
     ctx.fill();
   }
 
-  // Subtle vertical straight pitch-cut mowing bands (adds crisp broadcast mowing shimmer without square blocks)
-  const bandCount = 22;
-  const bandW = size / bandCount;
-  for (let i = 0; i < bandCount; i++) {
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(74, 222, 128, 0.048)' : 'rgba(2, 32, 16, 0.052)';
-    ctx.fillRect(i * bandW, 0, bandW, size);
+  // Blended turf variation keeps the alternating mower passes visible.
+  for (let i = 0; i < 96; i++) {
+    const x = Math.random() * size;
+    const y = Math.random() * size;
+    const radius = 18 + Math.random() * 48;
+    const patch = ctx.createRadialGradient(x, y, 0, x, y, radius);
+    patch.addColorStop(0, i % 2 ? 'rgba(164, 153, 79, 0.10)' : 'rgba(11, 37, 20, 0.10)');
+    patch.addColorStop(1, 'transparent');
+    ctx.fillStyle = patch;
+    ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
   }
 
   // 30-yard fielding circle manicured cut edge (world r = 25m on 60m circle -> 213px radius)
@@ -1372,6 +1376,20 @@ export class ProgressivePitchSurface {
     ctx.fillStyle = 'rgba(255, 250, 235, 0.07)';
     ctx.fillRect(42, 0, 52, H);
     ctx.fillRect(162, 0, 52, H);
+
+    // Blend scuffed surface patches into the squared-off crease areas.
+    for (const end of [72, H - 72]) {
+      for (let i = 0; i < 14; i++) {
+        const x = 50 + Math.random() * (W - 100);
+        const y = end + (Math.random() - 0.5) * 80;
+        const radius = 8 + Math.random() * 16;
+        const scuff = ctx.createRadialGradient(x, y, 0, x, y, radius);
+        scuff.addColorStop(0, i % 2 ? 'rgba(246, 225, 182, 0.28)' : 'rgba(90, 64, 40, 0.24)');
+        scuff.addColorStop(1, 'transparent');
+        ctx.fillStyle = scuff;
+        ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+      }
+    }
 
     // Natural soil pores & dry turf texture
     ctx.fillStyle = 'rgba(88, 64, 38, 0.13)';
