@@ -1280,7 +1280,7 @@ export class BattingSystem {
       } else {
         const errSpan = Math.max(30, win.mistime - win.good);
         const errNorm = THREE.MathUtils.clamp((absGapMs - win.good) / errSpan, 0, 1);
-        const shiftDeg = THREE.MathUtils.lerp(14, 28, errNorm);
+        const shiftDeg = THREE.MathUtils.lerp(5, 28, errNorm);
         timingYawBias = sideSign * THREE.MathUtils.degToRad(shiftDeg);
       }
     }
@@ -1331,7 +1331,9 @@ export class BattingSystem {
     if (isDefenceShot) {
       // ==================== DEFEND MODE (Safe Soft-Hands Block on Tough Balls) ====================
       launchAngleDeg = 1.6;
-      launchSpeedMs = 4.5 + normBatSpeed * 2.8;
+      // A yielding blade absorbs pace. A firmer push carries further.
+      const firmness = THREE.MathUtils.clamp((normBatSpeed - 0.30) / 0.92, 0, 1);
+      launchSpeedMs = 1.4 + incomingBallSpeedMs * (0.04 + 0.10 * firmness) + 2.5 * firmness;
       contactType = 'Solid Defensive Block';
       timingLabelEn = isPerfectTiming ? 'SOLID DEFENCE' : 'DEFENSIVE BLOCK';
       timingLabelHi = 'मज़बूत डिफेंस!';
@@ -1350,7 +1352,8 @@ export class BattingSystem {
       // ==================== GROUND MODE (0° - 8° Carpet Drives & Real Edge Risk) ====================
       const flatFactor = THREE.MathUtils.clamp(this.swingPlanePitchDeg / 20, 0, 1);
       launchAngleDeg = THREE.MathUtils.lerp(1.8, 7.0, flatFactor);
-      launchSpeedMs *= timingQuality;
+      const middleContact = 1 - THREE.MathUtils.smoothstep(lateralError, 0.05, 0.32);
+      launchSpeedMs *= timingQuality * (0.79 + 0.21 * middleContact);
 
       if (isYorker) {
         // Digging out a Yorker on the ground is the smart cricket play (safe, lower exit pace unless perfect)
@@ -1358,7 +1361,7 @@ export class BattingSystem {
       } else if (isShortBall && absAngleDeg >= 30 && (isPerfectTiming || isGoodTiming)) {
         // Rolled-wrist Pull / Cut / Hook hammers downward into turf and races to the rope!
         launchSpeedMs *= isPerfectTiming ? 1.15 : 1.07;
-        launchAngleDeg = THREE.MathUtils.clamp(launchAngleDeg + 1.8, 3.0, 8.8);
+        launchAngleDeg = THREE.MathUtils.lerp(-5, -1, flatFactor);
       } else if (isShortBall && absAngleDeg < 26 && !isPerfectTiming && assist !== 'full') {
         // Cramped front-foot push at a rising bouncer loses pace and risks a fend/splice
         launchSpeedMs *= 0.76;
@@ -1506,7 +1509,7 @@ export class BattingSystem {
       } else if (isGoodTiming && !flyOuterEdgeRisk && !unorthodoxLengthPenalty && !lengthMismatchEdge) {
         // GOOD TIMING IN FLY MODE => Strong lofted hit, but must find the gap or carry deep (boundary riders can catch!)
         launchAngleDeg = THREE.MathUtils.clamp(
-          THREE.MathUtils.randFloat(26.5, 36.5) + lengthAngleBias * 0.7,
+          THREE.MathUtils.lerp(26.5, 36.5, THREE.MathUtils.clamp((this.swingPlanePitchDeg - 10) / 35, 0, 1)) + lengthAngleBias * 0.7,
           23,
           42
         );

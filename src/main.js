@@ -5978,7 +5978,6 @@ export class BoxCricketApp {
         stoppedMidPitch: this.runnerStoppedMidPitch,
         riskLevel: this.runRiskLevel
       });
-      this.ui.renderFieldRadar();
     } else {
       this.runRiskLevel = 'safe';
       this.ui.updateRunningBar({ active: false });
@@ -6826,12 +6825,13 @@ export class BoxCricketApp {
 
     // Directional Impact Kick + Subtle Camera Impact Punch / Shake on Sweet-Spot Middled Shots
     if (this.impactKickVec && this.impactKickVec.lengthSq() > 0.0001) {
-      this.camera.position.add(this.impactKickVec);
+      this.camera.position.addScaledVector(this.impactKickVec, -Math.expm1(-12 * dt) / (1 - Math.exp(-12 / 60)));
       this.impactKickVec.multiplyScalar(Math.exp(-12 * dt));
     }
     if (this.cameraShakeIntensity > 0.002) {
-      this.camera.position.x += (Math.random() - 0.5) * this.cameraShakeIntensity;
-      this.camera.position.y += (Math.random() - 0.5) * this.cameraShakeIntensity * 0.8;
+      const phase = performance.now() * 0.039;
+      this.camera.position.x += Math.sin(phase) * this.cameraShakeIntensity * dt * 18;
+      this.camera.position.y += Math.cos(phase) * this.cameraShakeIntensity * dt * 14;
       this.cameraShakeIntensity = THREE.MathUtils.damp(this.cameraShakeIntensity, 0, 14, dt);
     } else {
       this.cameraShakeIntensity = 0;

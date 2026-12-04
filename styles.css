@@ -1579,3 +1579,23 @@
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
+
+#hud-broadcast-bar {
+  background: linear-gradient(110deg, #10362f, #102226 48%, #101b23);
+  border-top: 2px solid #769f88;
+  box-shadow: 0 -2px 10px #05131355;
+}
+#hud-broadcast-bar > div:first-child > div:first-child {
+  border-radius: 4px;
+  background: #102823;
+  border-color: #507769;
+  border-left: 3px solid #eac675;
+}
+#hud-score {
+  color: #fff7df;
+  font-size: clamp(16px, 1.45vw, 25px);
+  line-height: 1;
+  letter-spacing: .015em;
+}
+#hud-overs { color: #e3efe8; }
+#hud-striker { color: #ffe3a3; font-weight: 700; }
