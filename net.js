@@ -32,6 +32,7 @@ function isStaticOrApkOrigin() {
     Boolean(window.Wavedash) ||
     host === 'appassets.androidplatform.net' ||
     host.endsWith('.github.io') ||
+    host.endsWith('.preview.chatgpt.site') ||
     host.endsWith('.vercel.app') ||
     host.endsWith('.netlify.app') ||
     host.endsWith('.pages.dev')

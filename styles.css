@@ -1599,3 +1599,7 @@
 }
 #hud-overs { color: #e3efe8; }
 #hud-striker { color: #ffe3a3; font-weight: 700; }
+
+.paired-bat :is(#btn-vpad-defend, #btn-vpad-loft, #btn-vpad-push, #btn-vpad-swing) {
+  display: none;
+}

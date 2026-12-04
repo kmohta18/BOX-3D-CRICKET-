@@ -2255,6 +2255,7 @@ export class BoxCricketApp {
     this.net.callbacks.onControllerStatus = (controllers) => {
       const p1 = controllers?.p1;
       if (p1) {
+        document.body.classList.toggle('paired-bat', p1.connected);
         this.ui.handleControllerConnectionChange(p1.connected, p1.latencyMs);
       }
       window.__middledMenu?.refreshVenue?.();
@@ -2270,7 +2271,7 @@ export class BoxCricketApp {
           this.physics.state === 'bowled' ||
           this.physics.state === 'runup';
         this.batting.ingestSensorPacket(packet, 0.014, {
-          canSwing: canSwingNow,
+          canSwing: canSwingNow && !packet.nativeSwing,
           onCalibrationComplete: () => {
             this.net.vibratePhone(slot, [80, 50, 120]);
             this.ui.closeModal('modal-calibrate');
@@ -2472,16 +2473,10 @@ export class BoxCricketApp {
         return;
       }
 
-      if (msg.shotMode === 'ground' || msg.shotMode === 'fly' || msg.shotMode === 'defend') {
-        this.batting.setShotMode(msg.shotMode);
-      }
-
-      const isDef = msg.shotMode === 'defend' || speedDeg < 215;
-      const footwork = msg.footwork === 'front' || msg.footwork === 'back' ? msg.footwork : null;
-      const shotAngleDeg = typeof msg.shotAngleDeg === 'number' ? msg.shotAngleDeg * dirSign : undefined;
-      const planePitchDeg = typeof msg.planePitchDeg === 'number'
-        ? msg.planePitchDeg
-        : (this.batting.shotMode === 'fly' ? 28 : isDef ? 2 : 4);
+      const isDef = this.batting.shotMode === 'defend';
+      const footwork = msg.footwork === 'back' ? 'back' : 'front';
+      const shotAngleDeg = Number.isFinite(msg.shotAngleDeg) ? msg.shotAngleDeg * dirSign : 0;
+      const planePitchDeg = this.batting.shotMode === 'fly' ? 32 : isDef ? 2 : 4;
 
       if (this.physics.state === 'bowled') {
         this.batting.triggerManualSwing({
@@ -2490,6 +2485,7 @@ export class BoxCricketApp {
           shotAngleDeg,
           planePitchDeg,
           isDefensive: isDef,
+          physicalAim: true,
           footwork
         });
         const shotKey = this.batting.activeShotType?.shotKey || (isDef ? 'defence' : this.batting.shotMode === 'fly' ? 'lofted_six' : 'straight_drive');
@@ -2507,6 +2503,7 @@ export class BoxCricketApp {
           shotAngleDeg,
           planePitchDeg,
           isDefensive: isDef,
+          physicalAim: true,
           footwork
         });
         const shotKey = this.batting.activeShotType?.shotKey || (isDef ? 'defence' : this.batting.shotMode === 'fly' ? 'lofted_six' : 'straight_drive');
@@ -2523,6 +2520,7 @@ export class BoxCricketApp {
           shotAngleDeg,
           planePitchDeg,
           isDefensive: isDef,
+          physicalAim: true,
           footwork
         });
         const previewKey = this.batting.activeShotType?.shotKey || (isDef ? 'defence' : this.batting.shotMode === 'fly' ? 'lofted_six' : 'straight_drive');
@@ -3972,9 +3970,8 @@ export class BoxCricketApp {
   }
 
   releaseBowledBall(delivery, fromRemotePeer = false) {
-    // Bug #4 Fix: Keep GROUND / LOFT unlocked after bowler release so player can switch right up until bat-ball contact!
-    this.batting.unlockShotMode();
-    this.net.syncShotModeLock(this.batting.shotMode, false);
+    this.batting.lockShotMode();
+    this.net.syncShotModeLock(this.batting.shotMode, true);
     this.ui.updateShotModeHUD();
 
     if (this.match.matchType === 'online1v1' && this.match.userRole === 'bowl' && !fromRemotePeer) {
@@ -4204,9 +4201,6 @@ export class BoxCricketApp {
         // Trigger 45Hz Bat Impact Recoil + Seam Spark Burst + Floating 3D Shot Telemetry Pill
         if (this.aliveBatsman) {
           this.aliveBatsman.triggerBatImpactRecoil(isSweet, info.exitSpeedKmh);
-        }
-        if (this.impactVFX) {
-          this.impactVFX.spawnBatHitBurst(this.physics.pos, this.physics.vel, isSweet, isOnFire);
         }
         if (this.floatingTelemetry && this.strikerMesh) {
           const gradeLabel = isEdge
@@ -5297,9 +5291,6 @@ export class BoxCricketApp {
           sound.playBatHit(info.timingQuality, !isEdge, isEdge ? 'thin_edge' : 'sweet', this.getBallPan());
           if (this.aliveBatsman) {
             this.aliveBatsman.triggerBatImpactRecoil(!isEdge, info.exitSpeedKmh);
-          }
-          if (this.impactVFX) {
-            this.impactVFX.spawnBatHitBurst(this.physics.pos, this.physics.vel, !isEdge, false);
           }
           if (info.contactType !== 'Played-On (Inside Edge)') {
             if (this.cameraMode === 'broadcast' || this.cameraMode === 'pro' || this.cameraMode === 'overhead') {
