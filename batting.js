@@ -1304,10 +1304,8 @@ export class BattingSystem {
     ball.bouncedAfterHit = false;
     ball.edged = false;
     ball.edgeType = 'none';
-    // Preserve chest/waist contact height on short-ball Pull / Hook / Cut / Upper-Cut so shots launch authentically off the bounce!
-    const isCrossBatShortStroke = isShortBall && absAngleDeg >= 30;
-    const minContactHeight = isCrossBatShortStroke ? 0.82 : this.shotMode === 'fly' ? 0.54 : 0.24;
-    ball.pos.y = Math.max(ball.pos.y, minContactHeight);
+    // Launch from the actual interception point, including low skidding deliveries.
+    ball.pos.y = Math.max(0.04, ball.pos.y);
 
     // Signed lateral offset from bat sweet spot:
     // For RHB (handSign = +1): signedOffsetX > 0 is toward the OUTSIDE edge (off side), < 0 is toward INSIDE edge (leg side)
@@ -1563,6 +1561,10 @@ export class BattingSystem {
     // finalYaw = +PI/2 => vx > 0 (right / off side)
     // finalYaw = -PI/2 => vx < 0 (left / leg side)
     // finalYaw = +/-PI => vz > 0 (behind wicket over keeper/slips!)
+    // Compress the top of the power curve while preserving ordinary strokes.
+    if (!ball.edged && launchSpeedMs > 34) {
+      launchSpeedMs = 34 + 9 * Math.tanh((launchSpeedMs - 34) / 9);
+    }
     if (contactType !== 'Played-On (Inside Edge)') {
       const loftRad = THREE.MathUtils.degToRad(launchAngleDeg);
       const horizSpeed = launchSpeedMs * Math.cos(loftRad);
