@@ -2506,6 +2506,13 @@ export class UIManager {
     const b = this.app.batting;
     const c = b.lastContact;
 
+    const renderStats = document.getElementById('dbg-rendering');
+    if (renderStats) {
+      const canvas = this.app.renderer.domElement;
+      const text = `${this.app.measuredFps ?? '—'} FPS · ${canvas.width}×${canvas.height}`;
+      if (renderStats.textContent !== text) renderStats.textContent = text;
+    }
+
     const modeEl = document.getElementById('dbg-mode');
     if (modeEl) {
       const planeStr = b.isRisingSwing ? 'RISING' : 'FLAT';

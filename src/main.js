@@ -90,6 +90,8 @@ export class BoxCricketApp {
     this.nextFrameTime = 0;
     this.renderResolution = 'auto';
     this.renderScale = 1;
+    this.measuredFps = null;
+    this.nextTelemetryTime = 0;
     this.frameSample = { previousTime: 0, frames: 0, slowFrames: 0, elapsed: 0, stableWindows: 0 };
     this.graphicsQuality = 'high'; // 'low' | 'medium' | 'high'
     this.qualityPreset = 'high';
@@ -285,6 +287,7 @@ export class BoxCricketApp {
 
     // WebGL context loss safety
     this.renderer.domElement.addEventListener('webglcontextlost', (e) => e.preventDefault());
+    document.addEventListener('visibilitychange', () => this.resetFrameSample());
 
     // Balanced 3-Point Stadium & Sun Lighting Rig
     this.hemiLight = new THREE.HemisphereLight(0xd9e7ff, 0x74634c, 0.78);
@@ -327,32 +330,39 @@ export class BoxCricketApp {
   }
 
   resetFrameSample() {
+    this.measuredFps = null;
     Object.assign(this.frameSample, {
       previousTime: 0, frames: 0, slowFrames: 0, elapsed: 0, stableWindows: 0
     });
   }
 
-  updateAutoResolution(nowMs) {
-    if (this.renderResolution !== 'auto' || this.targetFps !== 60 || document.hidden) return;
+  sampleFrameTime(nowMs) {
+    if (document.hidden) return;
 
     const sample = this.frameSample;
     const frameMs = nowMs - sample.previousTime;
     const hadPreviousFrame = sample.previousTime > 0;
     sample.previousTime = nowMs;
-    // Tab switches and long OS stalls should not determine the render scale.
-    if (!hadPreviousFrame || frameMs > 250) return;
+    if (!hadPreviousFrame || frameMs <= 0) return;
 
     sample.frames++;
     sample.elapsed += frameMs;
     if (frameMs > 22) sample.slowFrames++;
-    if (sample.elapsed < 1500) return;
+    if (sample.elapsed < 1500 || sample.frames < 6) return;
 
+    const averageFrameMs = sample.elapsed / sample.frames;
     const slowRatio = sample.slowFrames / sample.frames;
+    this.measuredFps = Math.round(1000 / averageFrameMs);
+    sample.frames = 0;
+    sample.elapsed = 0;
+    sample.slowFrames = 0;
+
+    if (this.renderResolution !== 'auto' || this.targetFps !== 60) return;
     const previousScale = this.renderScale;
-    if (slowRatio >= 0.15 && sample.elapsed / sample.frames > 18) {
+    if (slowRatio >= 0.15 && averageFrameMs > 18) {
       this.renderScale = Math.max(0.55, previousScale - 0.1);
       sample.stableWindows = 0;
-    } else if (slowRatio < 0.02 && sample.elapsed / sample.frames < 17.8) {
+    } else if (slowRatio < 0.02 && averageFrameMs < 17.8) {
       sample.stableWindows++;
       if (sample.stableWindows >= 3) {
         this.renderScale = Math.min(1, previousScale + 0.05);
@@ -361,9 +371,6 @@ export class BoxCricketApp {
     } else {
       sample.stableWindows = 0;
     }
-    sample.frames = 0;
-    sample.elapsed = 0;
-    sample.slowFrames = 0;
     if (this.renderScale !== previousScale) this.updateRendererResolution();
   }
 
@@ -5063,7 +5070,7 @@ export class BoxCricketApp {
       return;
     }
 
-    this.updateAutoResolution(nowMs);
+    this.sampleFrameTime(nowMs);
 
     // Cinematic slow motion (stumps flying etc.) - eases back to normal speed
     if (this.slowMoUntil && performance.now() < this.slowMoUntil) {
@@ -5983,13 +5990,16 @@ export class BoxCricketApp {
     // 9. Update Camera & Dynamic Broadcast Depth-of-Field Focus
     this.updateCameras(dt);
 
-    // 10. Update Live Phone Telemetry & Debug Panel
-    this.ui.updateLivePhoneTelemetry(
-      this.batting.angularSpeedDeg,
-      this.batting.footwork,
-      this.net.controllers.p1.connected,
-      this.net.controllers.p1.latencyMs
-    );
+    // Telemetry and the field radar do not need to redraw on every 3D frame.
+    if (nowMs >= this.nextTelemetryTime) {
+      this.nextTelemetryTime = nowMs + 100;
+      this.ui.updateLivePhoneTelemetry(
+        this.batting.angularSpeedDeg,
+        this.batting.footwork,
+        this.net.controllers.p1.connected,
+        this.net.controllers.p1.latencyMs
+      );
+    }
 
     this.renderScene();
   }
