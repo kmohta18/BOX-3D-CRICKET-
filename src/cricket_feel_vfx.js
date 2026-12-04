@@ -6,7 +6,7 @@ import { BOUNDARY_RADIUS } from '../physics.js';
  * Any single feature can be toggled off (false) or on (true) independently!
  */
 export const CRICKET_FEEL_FLAGS = {
-  batSwingRibbon: true,        // #1: 3D Willow Bat Swing Arc Ribbon
+  batSwingRibbon: false,        // #1: 3D Willow Bat Swing Arc Ribbon
   volumetricBallRibbon: true,  // #2: Volumetric 3D Hawk-Eye Ball Ribbon Trail
   rimShaderAndShadows: true,   // #3: Stadium Floodlight Fresnel Rim-Shader + Ground Contact Shadows
   aliveBatsmanFeel: true,      // #4: Real-Time Head Ball Tracking + Pre-Release Trigger Step + 45Hz Bat Recoil

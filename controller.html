@@ -26,6 +26,12 @@
       #ctrl-wheel-svg { width: 112px; height: 112px; flex-shrink: 0; }
       #ctrl-shot-buttons-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
     .motion-controller #ctrl-shot-buttons-row { display: none; }
+      #grip-trajectory button {
+        padding: .65rem; border-radius: .45rem; font-weight: 700;
+        background: #152927; color: #e2ede5; border: 1px solid #48645a;
+      }
+      #grip-trajectory button[aria-pressed="true"] { border-color: #b6ce9f; background: #345447; }
+      #grip-trajectory button:disabled { opacity: .65; }
       .motion-controller #ctrl-wheel-svg { pointer-events: none; }
       .motion-controller #touch-gesture-pad { background: radial-gradient(ellipse at center, #173e32, #101f22); border-color: #486556; }
     </style>
@@ -376,13 +382,16 @@
           Hold like a real bat · Swing 360°!
         </div>
         <p class="text-[11px] text-slate-500 max-w-xs leading-relaxed">
-          Screen touch is locked so your grip never hits buttons.<br />
-          Choose Ground or Loft before locking your grip. Swing toward the gap.
+          Choose your trajectory before release. Swing toward the gap.
         </p>
       </div>
 
       <!-- Smart Context-Only Action Strip (Hidden while swinging — appears ONLY for RUN/NO RUN, DRS, or PLAY AGAIN!) -->
       <div class="space-y-2 pb-[max(8px,env(safe-area-inset-bottom,8px))]">
+        <div id="grip-trajectory" class="grid grid-cols-2 gap-2">
+          <button type="button" data-grip-mode="ground">Ground</button>
+          <button type="button" data-grip-mode="fly">Loft</button>
+        </div>
         <div id="grip-context-run-bar" class="hidden grid grid-cols-2 gap-2">
           <button
             id="btn-grip-run"
@@ -576,7 +585,16 @@
         }
       }
 
+      const gripModes = document.querySelectorAll('[data-grip-mode]');
+      for (const button of gripModes) {
+        button.addEventListener('click', () => selectShotMode(button.dataset.gripMode));
+      }
+
       function updateShotModeUI() {
+        for (const button of gripModes) {
+          button.disabled = isModeLocked;
+          button.setAttribute('aria-pressed', String(button.dataset.gripMode === selectedShotMode));
+        }
         const isGround = selectedShotMode === 'ground';
         const isFly = selectedShotMode === 'fly';
         btnGround.disabled = btnFly.disabled = isModeLocked;
@@ -1254,6 +1272,7 @@
           ) {
             currentWheelAimDeg = msg.aimDeg;
           }
+          if (typeof msg.modeLocked === 'boolean') isModeLocked = msg.modeLocked;
           if (msg.shotMode && msg.shotMode !== selectedShotMode) {
             selectedShotMode = msg.shotMode;
           }

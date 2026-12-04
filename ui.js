@@ -2899,6 +2899,7 @@ export class UIManager {
       gateState,
       aimDeg: Math.round(batting?.custom360AimDeg || 0),
       wheelLocked: Boolean(batting?.wheelAimLockedThisBall),
+      modeLocked: Boolean(batting?.modeLocked),
       shotMode: batting?.shotMode || 'ground',
       footwork: batting?.footwork || 'front',
       stepOutCharge: Boolean(batting?.stepOutCharge),
