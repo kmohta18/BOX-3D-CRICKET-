@@ -126,6 +126,7 @@ export class BattingSystem {
     this.lastFlickTime = 0;
     this.manualSwingArmed = false;
     this.shotExecutedThisBall = false;
+    this.physicalAim = false;
     this.activeShotType = SHOT_TYPES.STRAIGHT_DRIVE;
     this.sensitivity = 1.0;
 
@@ -237,8 +238,8 @@ export class BattingSystem {
   }
 
   setShotMode(mode, force = false) {
-    // Allow switching GROUND / LOFT / DEFEND anytime before the ball is actually hit!
-    if (this.shotExecutedThisBall && this.modeLocked && !force) return false;
+    // Keep the preselected trajectory through the delivery.
+    if (this.modeLocked && !force) return false;
     const normalized = mode === 'loft' ? 'fly' : mode === 'defence' ? 'defend' : mode;
     if (normalized === 'ground' || normalized === 'fly' || normalized === 'defend') {
       this.shotMode = normalized;
@@ -254,8 +255,8 @@ export class BattingSystem {
   }
 
   lockShotMode() {
-    // Only lock after contact is executed; pre-contact mode switching remains open
-    this.modeLocked = Boolean(this.shotExecutedThisBall);
+    // The delivery has left the bowler’s hand.
+    this.modeLocked = true;
   }
 
   unlockShotMode() {
@@ -374,6 +375,7 @@ export class BattingSystem {
     this.peakSwingSpeedDeg = 0;
     this.manualSwingArmed = false;
     this.shotExecutedThisBall = false;
+    this.physicalAim = false;
     this.activeShotType = SHOT_TYPES.STRAIGHT_DRIVE;
     this.modeLocked = false;
     this.manualSwingAimLockUntil = 0;
@@ -915,6 +917,7 @@ export class BattingSystem {
     shotAngleDeg = null,
     planePitchDeg = null,
     isDefensive = false,
+    physicalAim = false,
     footwork = null
   }) {
     if (this.runWindowActive) return; // Ignore swings while running between wickets!
@@ -926,6 +929,8 @@ export class BattingSystem {
     this.swingPeakTime = nowSec;
     this.manualSwingArmed = true;
     this.manualSwingAimLockUntil = nowSec + 0.95;
+    this.physicalAim = physicalAim;
+    if (physicalAim) this.wheelAimLockedThisBall = false;
     const effectiveDefend = Boolean(isDefensive || this.shotMode === 'defend');
     this.peakSwingSpeedDeg = effectiveDefend ? Math.min(185, Math.max(120, speedDeg)) : speedDeg;
     if (footwork === 'front' || footwork === 'back') {
@@ -1076,7 +1081,7 @@ export class BattingSystem {
 
     // Difficulty-scaled Gap Snap: helpful on Easy (7.5°), tiny nudge on Medium (2.0°), OFF on Hard (0°) so Field Radar truly matters!
     const maxGapSnapDeg = assist === 'full' ? 7.5 : assist === 'light' ? 2.0 : 0.0;
-    if (this.shotAssistGapSnap && maxGapSnapDeg > 0 && Array.isArray(hooks.fielders) && this.activeShotType.id !== 'defence') {
+    if (!this.physicalAim && this.shotAssistGapSnap && maxGapSnapDeg > 0 && Array.isArray(hooks.fielders) && this.activeShotType.id !== 'defence') {
       this.swingPlaneYaw = this.computeGapSnappedYaw(this.swingPlaneYaw, hooks.fielders, maxGapSnapDeg);
     }
 
@@ -1084,7 +1089,7 @@ export class BattingSystem {
     // and redirect grounded >152° into behind-square Fine Glance / Late Cut without artificial mistime penalty on full balls.
     const rawAbsDeg = Math.abs(THREE.MathUtils.radToDeg(this.swingPlaneYaw));
     let invalidBehindKeeperAttempt = false;
-    if (rawAbsDeg > 152 && this.activeShotType.id !== 'defence') {
+    if (!this.physicalAim && rawAbsDeg > 152 && this.activeShotType.id !== 'defence') {
       const canPlayScoopOrRamp = this.shotMode === 'fly' && !isShortBall;
       if (!canPlayScoopOrRamp) {
         invalidBehindKeeperAttempt = isShortBall;
@@ -1280,7 +1285,7 @@ export class BattingSystem {
       } else {
         const errSpan = Math.max(30, win.mistime - win.good);
         const errNorm = THREE.MathUtils.clamp((absGapMs - win.good) / errSpan, 0, 1);
-        const shiftDeg = THREE.MathUtils.lerp(14, 28, errNorm);
+        const shiftDeg = THREE.MathUtils.lerp(5, 28, errNorm);
         timingYawBias = sideSign * THREE.MathUtils.degToRad(shiftDeg);
       }
     }
@@ -1304,10 +1309,8 @@ export class BattingSystem {
     ball.bouncedAfterHit = false;
     ball.edged = false;
     ball.edgeType = 'none';
-    // Preserve chest/waist contact height on short-ball Pull / Hook / Cut / Upper-Cut so shots launch authentically off the bounce!
-    const isCrossBatShortStroke = isShortBall && absAngleDeg >= 30;
-    const minContactHeight = isCrossBatShortStroke ? 0.82 : this.shotMode === 'fly' ? 0.54 : 0.24;
-    ball.pos.y = Math.max(ball.pos.y, minContactHeight);
+    // Launch from the actual interception point, including low skidding deliveries.
+    ball.pos.y = Math.max(0.04, ball.pos.y);
 
     // Signed lateral offset from bat sweet spot:
     // For RHB (handSign = +1): signedOffsetX > 0 is toward the OUTSIDE edge (off side), < 0 is toward INSIDE edge (leg side)
@@ -1331,7 +1334,9 @@ export class BattingSystem {
     if (isDefenceShot) {
       // ==================== DEFEND MODE (Safe Soft-Hands Block on Tough Balls) ====================
       launchAngleDeg = 1.6;
-      launchSpeedMs = 4.5 + normBatSpeed * 2.8;
+      // A yielding blade absorbs pace. A firmer push carries further.
+      const firmness = THREE.MathUtils.clamp((normBatSpeed - 0.30) / 0.92, 0, 1);
+      launchSpeedMs = 1.4 + incomingBallSpeedMs * (0.04 + 0.10 * firmness) + 2.5 * firmness;
       contactType = 'Solid Defensive Block';
       timingLabelEn = isPerfectTiming ? 'SOLID DEFENCE' : 'DEFENSIVE BLOCK';
       timingLabelHi = 'मज़बूत डिफेंस!';
@@ -1350,7 +1355,8 @@ export class BattingSystem {
       // ==================== GROUND MODE (0° - 8° Carpet Drives & Real Edge Risk) ====================
       const flatFactor = THREE.MathUtils.clamp(this.swingPlanePitchDeg / 20, 0, 1);
       launchAngleDeg = THREE.MathUtils.lerp(1.8, 7.0, flatFactor);
-      launchSpeedMs *= timingQuality;
+      const middleContact = 1 - THREE.MathUtils.smoothstep(lateralError, 0.05, 0.32);
+      launchSpeedMs *= timingQuality * (0.79 + 0.21 * middleContact);
 
       if (isYorker) {
         // Digging out a Yorker on the ground is the smart cricket play (safe, lower exit pace unless perfect)
@@ -1358,7 +1364,7 @@ export class BattingSystem {
       } else if (isShortBall && absAngleDeg >= 30 && (isPerfectTiming || isGoodTiming)) {
         // Rolled-wrist Pull / Cut / Hook hammers downward into turf and races to the rope!
         launchSpeedMs *= isPerfectTiming ? 1.15 : 1.07;
-        launchAngleDeg = THREE.MathUtils.clamp(launchAngleDeg + 1.8, 3.0, 8.8);
+        launchAngleDeg = THREE.MathUtils.lerp(-5, -1, flatFactor);
       } else if (isShortBall && absAngleDeg < 26 && !isPerfectTiming && assist !== 'full') {
         // Cramped front-foot push at a rising bouncer loses pace and risks a fend/splice
         launchSpeedMs *= 0.76;
@@ -1506,7 +1512,7 @@ export class BattingSystem {
       } else if (isGoodTiming && !flyOuterEdgeRisk && !unorthodoxLengthPenalty && !lengthMismatchEdge) {
         // GOOD TIMING IN FLY MODE => Strong lofted hit, but must find the gap or carry deep (boundary riders can catch!)
         launchAngleDeg = THREE.MathUtils.clamp(
-          THREE.MathUtils.randFloat(26.5, 36.5) + lengthAngleBias * 0.7,
+          THREE.MathUtils.lerp(26.5, 36.5, THREE.MathUtils.clamp((this.swingPlanePitchDeg - 10) / 35, 0, 1)) + lengthAngleBias * 0.7,
           23,
           42
         );
@@ -1560,6 +1566,10 @@ export class BattingSystem {
     // finalYaw = +PI/2 => vx > 0 (right / off side)
     // finalYaw = -PI/2 => vx < 0 (left / leg side)
     // finalYaw = +/-PI => vz > 0 (behind wicket over keeper/slips!)
+    // Compress the top of the power curve while preserving ordinary strokes.
+    if (!ball.edged && launchSpeedMs > 34) {
+      launchSpeedMs = 34 + 9 * Math.tanh((launchSpeedMs - 34) / 9);
+    }
     if (contactType !== 'Played-On (Inside Edge)') {
       const loftRad = THREE.MathUtils.degToRad(launchAngleDeg);
       const horizSpeed = launchSpeedMs * Math.cos(loftRad);

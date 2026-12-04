@@ -25,6 +25,15 @@
       .grid-cols-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
       #ctrl-wheel-svg { width: 112px; height: 112px; flex-shrink: 0; }
       #ctrl-shot-buttons-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+    .motion-controller #ctrl-shot-buttons-row { display: none; }
+      #grip-trajectory button {
+        padding: .65rem; border-radius: .45rem; font-weight: 700;
+        background: #152927; color: #e2ede5; border: 1px solid #48645a;
+      }
+      #grip-trajectory button[aria-pressed="true"] { border-color: #b6ce9f; background: #345447; }
+      #grip-trajectory button:disabled { opacity: .65; }
+      .motion-controller #ctrl-wheel-svg { pointer-events: none; }
+      .motion-controller #touch-gesture-pad { background: radial-gradient(ellipse at center, #173e32, #101f22); border-color: #486556; }
     </style>
   </head>
 
@@ -136,21 +145,13 @@
           </div>
         </div>
 
-        <div class="grid grid-cols-3 gap-1.5">
-          <button
-            id="btn-mode-auto"
-            class="min-h-[42px] py-1 px-1.5 rounded-lg font-display font-bold text-xs flex flex-col items-center justify-center border-2 transition-all cursor-pointer bg-sky-400 text-slate-950 border-sky-200 shadow"
-          >
-            <span class="leading-tight">🏏 AUTO BAT</span>
-            <span class="text-[8px] font-sans font-semibold opacity-90 leading-tight">Arc = 4 / 6 / Def</span>
-          </button>
-
+        <div class="grid grid-cols-2 gap-1.5">
           <button
             id="btn-mode-ground"
             class="min-h-[42px] py-1 px-1.5 rounded-lg font-display font-bold text-xs flex flex-col items-center justify-center border-2 transition-all cursor-pointer bg-slate-950 text-slate-300 border-slate-700"
           >
             <span class="leading-tight">GROUND</span>
-            <span class="text-[8px] font-sans font-semibold opacity-80 leading-tight">Lock Carpet 4</span>
+            <span class="text-[8px] font-sans font-semibold opacity-80 leading-tight">Along the ground</span>
           </button>
 
           <button
@@ -158,7 +159,7 @@
             class="min-h-[42px] py-1 px-1.5 rounded-lg font-display font-bold text-xs flex flex-col items-center justify-center border-2 transition-all cursor-pointer bg-slate-950 text-slate-300 border-slate-700"
           >
             <span class="leading-tight">LOFT</span>
-            <span class="text-[8px] font-sans font-semibold opacity-80 leading-tight">Lock Big 6</span>
+            <span class="text-[8px] font-sans font-semibold opacity-80 leading-tight">Through the air</span>
           </button>
         </div>
 
@@ -241,10 +242,10 @@
 
         <div class="w-full space-y-0.5">
           <div class="font-display text-[11px] font-bold text-white leading-tight" id="pad-mode-title">
-            AIM 360° WHEEL · SWING PHONE OR TAP SHOT BELOW
+            SWING TOWARD THE GAP
           </div>
           <p id="pad-mode-sub" class="text-[9px] text-slate-400 leading-tight hidden sm:block">
-            Drag wheel to aim into gaps (Blue dots = Fielders), then swing phone in the air or tap a shot button!
+            Face the bowler and re-zero. Choose Ground or Loft before the delivery.
           </p>
           <div id="pad-feedback" class="font-mono text-[10px] text-amber-400 truncate max-w-full">
             Mode: GROUND (0–8°) · Stream Ready
@@ -381,13 +382,16 @@
           Hold like a real bat · Swing 360°!
         </div>
         <p class="text-[11px] text-slate-500 max-w-xs leading-relaxed">
-          Screen touch is locked so your grip never hits buttons.<br />
-          Flat swing = <span class="text-emerald-400 font-semibold">GROUND 4</span> · Rising swing = <span class="text-amber-400 font-semibold">LOFT 6</span> · Soft tap = <span class="text-sky-400 font-semibold">DEFEND</span>
+          Choose your trajectory before release. Swing toward the gap.
         </p>
       </div>
 
       <!-- Smart Context-Only Action Strip (Hidden while swinging — appears ONLY for RUN/NO RUN, DRS, or PLAY AGAIN!) -->
       <div class="space-y-2 pb-[max(8px,env(safe-area-inset-bottom,8px))]">
+        <div id="grip-trajectory" class="grid grid-cols-2 gap-2">
+          <button type="button" data-grip-mode="ground">Ground</button>
+          <button type="button" data-grip-mode="fly">Loft</button>
+        </div>
         <div id="grip-context-run-bar" class="hidden grid grid-cols-2 gap-2">
           <button
             id="btn-grip-run"
@@ -446,7 +450,6 @@
       const yawEl = document.getElementById('tel-yaw');
       const pitchEl = document.getElementById('tel-pitch');
       const padFeedback = document.getElementById('pad-feedback');
-      const btnAutoBat = document.getElementById('btn-mode-auto');
       const btnGround = document.getElementById('btn-mode-ground');
       const btnFly = document.getElementById('btn-mode-fly');
       const lockBadge = document.getElementById('shot-lock-badge');
@@ -482,7 +485,6 @@
       let rttMs = 11;
 
       let selectedShotMode = 'ground'; // 'ground' | 'fly' | 'defend'
-      let autoBatPathMode = true;      // True = Auto Ground / Loft / Defend directly from real bat swing arc!
       let iosSensorsRequested = false;
       let isGripLocked = false;
       let isModeLocked = false;
@@ -583,18 +585,21 @@
         }
       }
 
-      function updateShotModeUI() {
-        const isAuto = Boolean(autoBatPathMode);
-        const isGround = !isAuto && selectedShotMode === 'ground';
-        const isFly = !isAuto && selectedShotMode === 'fly';
+      const gripModes = document.querySelectorAll('[data-grip-mode]');
+      for (const button of gripModes) {
+        button.addEventListener('click', () => selectShotMode(button.dataset.gripMode));
+      }
 
-        if (btnAutoBat) {
-          btnAutoBat.className = `min-h-[42px] py-1 px-1.5 rounded-lg font-display font-bold text-xs flex flex-col items-center justify-center border-2 transition-all cursor-pointer ${
-            isAuto
-              ? 'bg-sky-400 text-slate-950 border-sky-200 shadow'
-              : 'bg-slate-950 text-slate-400 border-slate-800'
-          }`;
+      function updateShotModeUI() {
+        for (const button of gripModes) {
+          button.disabled = isModeLocked;
+          button.setAttribute('aria-pressed', String(button.dataset.gripMode === selectedShotMode));
         }
+        const isGround = selectedShotMode === 'ground';
+        const isFly = selectedShotMode === 'fly';
+        btnGround.disabled = btnFly.disabled = isModeLocked;
+        btnGround.setAttribute('aria-pressed', String(isGround));
+        btnFly.setAttribute('aria-pressed', String(isFly));
 
         btnGround.className = `min-h-[42px] py-1 px-1.5 rounded-lg font-display font-bold text-xs flex flex-col items-center justify-center border-2 transition-all cursor-pointer ${
           isGround
@@ -608,26 +613,17 @@
             : 'bg-slate-950 text-slate-400 border-slate-800'
         }`;
 
-        const modeDisplay = isAuto ? 'AUTO BAT ARC' : selectedShotMode === 'fly' ? 'LOFT' : 'GROUND';
-        lockBadge.textContent = `READY · ${modeDisplay}`;
+        const modeDisplay = selectedShotMode === 'fly' ? 'LOFT' : 'GROUND';
+        lockBadge.textContent = `${isModeLocked ? 'LOCKED' : 'READY'} · ${modeDisplay}`;
         lockBadge.className = `font-mono font-bold truncate ${
-          isAuto ? 'text-sky-400' : selectedShotMode === 'fly' ? 'text-amber-400' : 'text-emerald-400'
+          selectedShotMode === 'fly' ? 'text-amber-400' : 'text-emerald-400'
         }`;
         renderPhoneWheelUI();
       }
 
-      // Allow switching between AUTO BAT ARC, GROUND, and LOFT anytime before bat-ball contact
+      // Pick the trajectory before release.
       function selectShotMode(mode) {
-        if (mode === 'auto') {
-          autoBatPathMode = true;
-          selectedShotMode = 'ground';
-          if (navigator.vibrate) navigator.vibrate(25);
-          updateShotModeUI();
-          sendPacket({ type: 'shot_mode', mode: 'ground' });
-          padFeedback.textContent = '🏏 AUTO BAT ON · Flat = 4 · Rising = 6 · Soft = Defend!';
-          return;
-        }
-        autoBatPathMode = false;
+        if (isModeLocked) return;
         selectedShotMode = mode;
         if (navigator.vibrate) navigator.vibrate(30);
         updateShotModeUI();
@@ -637,7 +633,6 @@
           : 'LOFT Locked (24–40° aerial six shot)';
       }
 
-      btnAutoBat?.addEventListener('click', () => selectShotMode('auto'));
       btnGround.addEventListener('click', () => selectShotMode('ground'));
       btnFly.addEventListener('click', () => selectShotMode('fly'));
 
@@ -692,7 +687,6 @@
         if (isGripLocked) {
           requestScreenWakeLock();
           ensureMotionSensorsPermission(false);
-          autoBatPathMode = true;
           updateShotModeUI();
           // Zero current stance automatically on entering Bat Grip Lock!
           zeroAlpha = sensor.alpha;
@@ -842,7 +836,7 @@
         const h = window.location.hostname || '';
         return (
           params.get('p2p') === '1' ||
-          h.endsWith('.github.io') ||
+          h.endsWith('.github.io') || h.endsWith('.preview.chatgpt.site') ||
           h.endsWith('.vercel.app') ||
           h.endsWith('.netlify.app') ||
           h.endsWith('.pages.dev')
@@ -1209,7 +1203,9 @@
         if (!document.hidden) requestScreenWakeLock();
       });
 
+      let controllerRole = 'bat';
       function applyRoleUI(role = 'bat') {
+        controllerRole = role;
         const isBowl = role === 'bowl';
         if (battingPanelEl) battingPanelEl.classList.toggle('hidden', isBowl);
         if (shotBtnsRowEl) shotBtnsRowEl.classList.toggle('hidden', isBowl);
@@ -1217,7 +1213,7 @@
         if (padTitleEl) {
           padTitleEl.textContent = isBowl
             ? 'HOLD RUN-UP OR SWIPE TO BOWL'
-            : 'AIM 360° WHEEL · SWING PHONE OR TAP SHOT';
+            : 'SWING TOWARD THE GAP';
         }
       }
 
@@ -1245,7 +1241,7 @@
           if (gripLastSwingEl) gripLastSwingEl.textContent = vibLabel;
         } else if (msg.type === 'shot_mode_lock') {
           isModeLocked = Boolean(msg.locked);
-          if (msg.mode && !autoBatPathMode) selectedShotMode = msg.mode;
+          if (msg.mode) selectedShotMode = msg.mode;
           updateShotModeUI();
         } else if (msg.type === 'role_sync' || msg.type === 'joined_ack') {
           markTvPaired(peerConn && peerConn.open ? 'P2P Connected' : 'Connected');
@@ -1276,6 +1272,7 @@
           ) {
             currentWheelAimDeg = msg.aimDeg;
           }
+          if (typeof msg.modeLocked === 'boolean') isModeLocked = msg.modeLocked;
           if (msg.shotMode && msg.shotMode !== selectedShotMode) {
             selectedShotMode = msg.shotMode;
           }
@@ -1420,7 +1417,6 @@
       let peakLinearAccel = 0;
       let peakLinearAccelTs = 0;
       let lastAirSwingFiredMs = 0;
-      let lastSweepDirSign = 0;
       // Rolling 150ms motion arc buffer for True 360° Swing-Arc Vector + Vertical Trajectory (Ground vs Loft vs Defend) + Footwork!
       const motionArcBuffer = [];
 
@@ -1429,6 +1425,7 @@
       const sensorBadgeEl = document.getElementById('ctrl-sensor-mode-badge');
       const markHardwareSensorsLive = (modeText = null) => {
         lastHardwareMotionMs = performance.now();
+        document.body.classList.add('motion-controller');
         if (sensorBadgeEl) {
           sensorBadgeEl.textContent = modeText || (hasHardwareGyro ? '🏏 Real Bat 360° Active (Gyro+Accel)' : '🏏 Real Bat Active (Motion)');
           sensorBadgeEl.className =
@@ -1436,71 +1433,49 @@
         }
       };
 
-      function pushMotionArcSample(nowMs, accX = 0) {
+      let horizontalHeadingRate = 0;
+      function pushMotionArcSample(nowMs, acceleration) {
+        if (!acceleration || acceleration.x == null) return;
+        const rad = Math.PI / 180;
+        const yaw = (sensor.alpha - (zeroAlpha ?? sensor.alpha)) * rad;
+        const pitch = sensor.beta * rad, roll = sensor.gamma * rad;
+        const { x, y, z } = acceleration;
+        // Rotate device acceleration into the calibrated field frame (Z-X-Y orientation).
+        const lateral = Math.cos(roll) * x + Math.sin(roll) * z;
+        const depth = -Math.sin(roll) * x + Math.cos(roll) * z;
+        const along = Math.cos(pitch) * y - Math.sin(pitch) * depth;
         motionArcBuffer.push({
-          ts: nowMs,
-          alpha: sensor.alpha,
-          beta: sensor.beta,
-          gamma: sensor.gamma,
-          gx: sensor.gx,
-          gy: sensor.gy,
-          gz: sensor.gz,
-          linAcc: linearAccelMag,
-          accX
+          ts: nowMs, right: Math.cos(yaw) * lateral - Math.sin(yaw) * along,
+          forward: Math.sin(yaw) * lateral + Math.cos(yaw) * along,
+          vertical: Math.sin(pitch) * y + Math.cos(pitch) * depth
         });
-        while (motionArcBuffer.length > 2 && nowMs - motionArcBuffer[0].ts > 155) {
-          motionArcBuffer.shift();
-        }
+        while (motionArcBuffer.length && nowMs - motionArcBuffer[0].ts > 120) motionArcBuffer.shift();
       }
 
       function triggerPhoneAirSwing(fusedSpeedDeg, triggerSource) {
         const nowMs = performance.now();
         if (nowMs - lastAirSwingFiredMs < 380) return;
+        const recent = motionArcBuffer.filter(sample => nowMs - sample.ts < 100);
+        let right = 0, forward = 0, vertical = 0;
+        for (const sample of recent) {
+          right += sample.right;
+          forward += sample.forward;
+          vertical += Math.abs(sample.vertical);
+        }
+        const horizontal = Math.hypot(right, forward);
+        const heading = wrap180((zeroAlpha ?? sensor.alpha) - sensor.alpha);
+        const hasTravel = recent.length > 0 && horizontal > 1.8 * recent.length;
+        if (controllerRole !== 'bowl' && (vertical > horizontal * 1.5 ||
+            (!hasTravel && Math.max(Math.abs(sensor.gy), horizontalHeadingRate) < 75))) return;
         lastAirSwingFiredMs = nowMs;
-
-        // Analyze 120ms pre-impact swing arc for True 360° Direction + Vertical Trajectory + Footwork!
-        const startSample = motionArcBuffer.length > 0 ? motionArcBuffer[0] : { alpha: sensor.alpha, beta: sensor.beta, gx: 0, gy: 0, accX: 0 };
-        const peakAlpha = sensor.alpha;
-        const peakBeta = sensor.beta;
-        const arcSweepYaw = wrap180(peakAlpha - startSample.alpha);
-        const pitchRiseDeg = peakBeta - startSample.beta;
-        const relBeta = zeroBeta !== null ? (peakBeta - zeroBeta) : 0;
-
-        // 1) True 360° Shot Direction (respect explicit 360° wheel drag only when user intentionally touched wheel this ball)
-        let shotAngleDeg = 0;
-        if (wheelUserDraggedThisBall && !isGripLocked) {
-          shotAngleDeg = currentWheelAimDeg;
-        } else {
-          const relAlpha = zeroAlpha !== null ? wrap180(peakAlpha - zeroAlpha) : 0;
-          // Combine calibrated stance aim + active 120ms bat-arc travel + horizontal whip bias
-          const raw360 = -relAlpha * 1.12 - arcSweepYaw * 0.45 + lastSweepDirSign * 16;
-          shotAngleDeg = Math.round(Math.max(-175, Math.min(175, raw360)));
-          if (Math.abs(shotAngleDeg) < 12) shotAngleDeg = 0;
-          currentWheelAimDeg = shotAngleDeg;
-          renderPhoneWheelUI();
-        }
-
-        // 2) True Physical Swing Speed Power (soft hands ~165-220°/s -> crisp drive ~340°/s -> full whip 500-590°/s!)
+        const shotAngleDeg = Math.round(hasTravel ? Math.atan2(right, forward) * 180 / Math.PI : heading);
+        currentWheelAimDeg = shotAngleDeg;
+        renderPhoneWheelUI();
         const speedDeg = Math.round(Math.max(165, Math.min(590, fusedSpeedDeg)));
-
-        // 3) Auto Ground vs Loft vs Defence from REAL Bat Swing Arc (when AUTO BAT mode is active!)
-        let resolvedShotMode = selectedShotMode;
-        if (autoBatPathMode) {
-          const isSoftPush = speedDeg < 225 && peakLinearAccel < 13.5;
-          const isRisingLoftArc = (pitchRiseDeg >= 12 || (sensor.gx > 68 && speedDeg >= 295)) && !isSoftPush;
-          resolvedShotMode = isSoftPush ? 'defend' : isRisingLoftArc ? 'fly' : 'ground';
-        }
-
-        // 4) Automatic Front-Foot vs Back-Foot from Bat Height & Cross-Bat Angle
-        const absAngle = Math.abs(shotAngleDeg);
-        const footwork = (relBeta >= 11 || absAngle >= 72) ? 'back' : 'front';
-
-        const dirX = Math.max(-1, Math.min(1, Math.sin((shotAngleDeg * Math.PI) / 180)));
-        const planePitchDeg = resolvedShotMode === 'fly'
-          ? Math.round(Math.max(25, Math.min(43, 24 + Math.max(0, pitchRiseDeg) * 0.45 + (speedDeg - 260) * 0.03)))
-          : resolvedShotMode === 'defend'
-            ? 2
-            : 4;
+        const resolvedShotMode = selectedShotMode;
+        const footwork = Math.abs(shotAngleDeg) >= 72 ? 'back' : 'front';
+        const dirX = Math.sin(shotAngleDeg * Math.PI / 180);
+        const planePitchDeg = resolvedShotMode === 'fly' ? 32 : 4;
 
         sendPacket({
           type: 'air_swing',
@@ -1545,13 +1520,8 @@
               const dA = wrap180(sensor.alpha - prevOrient.alpha) / dtSec;
               const dB = (sensor.beta - prevOrient.beta) / dtSec;
               const dG = wrap180(sensor.gamma - prevOrient.gamma) / dtSec;
+              horizontalHeadingRate = Math.abs(dA);
               orientRateDeg = Math.hypot(dA, dB, dG);
-              if (Math.abs(dA) > 45) lastSweepDirSign = dA > 0 ? -1 : 1;
-              // Gently re-center zeroAlpha/zeroBeta when holding phone steady in stance
-              if (orientRateDeg < 18 && linearAccelMag < 1.8 && Math.abs(wrap180(sensor.alpha - zeroAlpha)) < 18) {
-                zeroAlpha = zeroAlpha + wrap180(sensor.alpha - zeroAlpha) * 0.03;
-                zeroBeta = zeroBeta + (sensor.beta - zeroBeta) * 0.02;
-              }
               if (orientRateDeg >= 185 && linearAccelMag >= 4.2) {
                 triggerPhoneAirSwing(Math.max(orientRateDeg * 1.35, 290), 'orient');
               }
@@ -1561,7 +1531,7 @@
           prevOrient.beta = sensor.beta;
           prevOrient.gamma = sensor.gamma;
           prevOrient.ts = nowMs;
-          pushMotionArcSample(nowMs, 0);
+
           markHardwareSensorsLive();
         }
       });
@@ -1578,7 +1548,6 @@
             sensor.gx = rawGx;
             sensor.gy = rawGy;
             sensor.gz = rawGz;
-            if (Math.abs(rawGy) > 28) lastSweepDirSign = rawGy > 0 ? -1 : 1;
             markHardwareSensorsLive();
           }
         }
@@ -1597,7 +1566,6 @@
           if (accNoG && (accNoG.x !== null || accNoG.y !== null || accNoG.z !== null)) {
             accXVal = accNoG.x || 0;
             linearAccelMag = Math.hypot(accXVal, accNoG.y || 0, accNoG.z || 0);
-            if (Math.abs(accXVal) > 4.2) lastSweepDirSign = accXVal > 0 ? 1 : -1;
           } else if (accWithG) {
             const totalG = Math.hypot(sensor.ax, sensor.ay, sensor.az);
             gravityEst = gravityEst * 0.92 + totalG * 0.08;
@@ -1611,7 +1579,7 @@
           markHardwareSensorsLive();
         }
 
-        pushMotionArcSample(nowMs, accXVal);
+        pushMotionArcSample(nowMs, accNoG);
 
         // Native 60-100Hz Air-Swing Trigger (Soft Push -> Timed Drive -> Full Power Whip!)
         const omegaMag = Math.hypot(sensor.gx, sensor.gy, sensor.gz);
@@ -1694,7 +1662,7 @@
         lastSentOrientation.gamma = sensor.gamma;
 
         sendPacket({
-          type: 'sensor',
+          type: 'sensor', nativeSwing: true,
           alpha: Math.round(sensor.alpha * 10) / 10,
           beta: Math.round(sensor.beta * 10) / 10,
           gamma: Math.round(sensor.gamma * 10) / 10,
@@ -1722,7 +1690,7 @@
       // Interactive 360° Angle Wheel SVG on Phone Controller (Bug #6 Fix)
       const wheelSvg = document.getElementById('ctrl-wheel-svg');
       const updateWheelFromPointer = (e) => {
-        if (!wheelSvg) return;
+        if (!wheelSvg || document.body.classList.contains('motion-controller')) return;
         const rect = wheelSvg.getBoundingClientRect();
         const cx = rect.left + rect.width * 0.5;
         const cy = rect.top + rect.height * 0.5;

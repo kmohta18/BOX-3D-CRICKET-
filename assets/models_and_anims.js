@@ -1075,7 +1075,17 @@ export function createDetailedCricketBatMesh() {
     metalness: 0.04
   });
 
-  const bladeGeo = new THREE.BoxGeometry(0.108, 0.55, 0.025);
+  const bladeGeo = new THREE.BoxGeometry(0.108, 0.55, 0.025, 4, 12, 1);
+  const blade = bladeGeo.attributes.position;
+  for (let i = 0; i < blade.count; i++) {
+    const x = blade.getX(i);
+    const y = blade.getY(i);
+    const shoulder = THREE.MathUtils.smoothstep(y, 0.17, 0.275);
+    const toe = 1 - THREE.MathUtils.smoothstep(y, -0.275, -0.23);
+    blade.setXY(i, x * (1 - 0.62 * shoulder - 0.09 * toe),
+      y + toe * 0.009 * (x / 0.054) ** 2);
+  }
+  bladeGeo.computeVertexNormals();
   const bladeMesh = new THREE.Mesh(bladeGeo, willowMat);
   bladeMesh.position.set(0, -0.335, 0.004);
   bladeMesh.castShadow = true;
@@ -1160,72 +1170,40 @@ export function createDetailedCricketBallMesh() {
     ctx.fillRect(Math.random() * 512, Math.random() * 256, 2, 2);
   }
 
-  // Authentic stitched primary seam band + center dark valley
-  ctx.fillStyle = '#fffbeb';
-  ctx.fillRect(0, 118, 512, 20);
-  ctx.fillStyle = '#7f1d1d';
-  ctx.fillRect(0, 124, 512, 8);
-
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 2.2;
-  for (let x = 0; x < 512; x += 9) {
-    ctx.beginPath();
-    ctx.moveTo(x, 115);
-    ctx.lineTo(x + 4, 123);
-    ctx.moveTo(x, 141);
-    ctx.lineTo(x + 4, 133);
-    ctx.stroke();
+  // Six rows of waxed thread straddle one raised equatorial seam.
+  ctx.fillStyle = '#641729';
+  ctx.fillRect(0, 127, 512, 2);
+  ctx.strokeStyle = '#eadbbf';
+  ctx.lineWidth = 1.6;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  for (const offset of [-9, -6, -3, 3, 6, 9]) {
+    for (let x = -4; x < 512; x += 8) {
+      ctx.moveTo(x, 128 + offset);
+      ctx.lineTo(x + 4, 128 + offset + Math.sign(offset));
+    }
   }
+  ctx.stroke();
 
   const leatherMap = new THREE.CanvasTexture(leatherCanvas);
   leatherMap.colorSpace = THREE.SRGBColorSpace;
 
   const leatherMat = new THREE.MeshPhysicalMaterial({
     map: leatherMap,
-    roughness: 0.22,
-    metalness: 0.04,
-    clearcoat: 0.92,
-    clearcoatRoughness: 0.14,
-    emissive: 0x9f1239,
-    emissiveMap: leatherMap,
-    emissiveIntensity: 0.28
+    roughness: 0.36,
+    metalness: 0,
+    clearcoat: 0.60,
+    clearcoatRoughness: 0.26
   });
 
   const sphereMesh = new THREE.Mesh(new THREE.SphereGeometry(0.052, 24, 18), leatherMat);
   sphereMesh.castShadow = true;
   ballGroup.add(sphereMesh);
 
-  const seamMat = new THREE.MeshStandardMaterial({
-    color: 0xfefce8,
-    roughness: 0.42,
-    emissive: 0xfefce8,
-    emissiveIntensity: 0.16
-  });
-
-  const seamRingLeft = new THREE.Mesh(new THREE.TorusGeometry(0.0524, 0.003, 8, 36), seamMat);
-  seamRingLeft.position.z = -0.0034;
-  ballGroup.add(seamRingLeft);
-
-  const seamRingRight = new THREE.Mesh(new THREE.TorusGeometry(0.0524, 0.003, 8, 36), seamMat);
-  seamRingRight.position.z = 0.0034;
-  ballGroup.add(seamRingRight);
-
-  // Subtle compact visibility glint for 150 km/h tracking without arcade neon orb look
-  const gc = document.createElement('canvas');
-  gc.width = gc.height = 64;
-  const gx = gc.getContext('2d');
-  const gg = gx.createRadialGradient(32, 32, 3, 32, 32, 30);
-  gg.addColorStop(0, 'rgba(255,230,235,0.55)');
-  gg.addColorStop(0.45, 'rgba(244,63,94,0.20)');
-  gg.addColorStop(1, 'rgba(225,29,72,0)');
-  gx.fillStyle = gg;
-  gx.fillRect(0, 0, 64, 64);
-  const glow = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: new THREE.CanvasTexture(gc), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0.42
-  }));
-  glow.scale.setScalar(0.18);
-  glow.renderOrder = 5;
-  ballGroup.add(glow);
+  const seamMat = new THREE.MeshStandardMaterial({ color: 0x912535, roughness: 0.52 });
+  const seam = new THREE.Mesh(new THREE.TorusGeometry(0.052, 0.0009, 5, 48), seamMat);
+  seam.rotation.x = Math.PI / 2;
+  ballGroup.add(seam);
 
   return { ballGroup, leatherMat };
 }
@@ -1249,10 +1227,10 @@ export function createOutfieldGrassTextures(renderer) {
 
   // Rich broadcast stadium turf base gradient (brighter curated infield, deep lush outer boundary)
   const baseGrad = ctx.createRadialGradient(half, half, 40, half, half, half);
-  baseGrad.addColorStop(0.0, isProHD ? '#1e8c45' : '#186a37');
-  baseGrad.addColorStop(0.45, isProHD ? '#197b3d' : '#155c30');
-  baseGrad.addColorStop(0.86, isProHD ? '#156a34' : '#114d28');
-  baseGrad.addColorStop(1.0, '#124626');
+  baseGrad.addColorStop(0.0, isProHD ? '#48793b' : '#386332');
+  baseGrad.addColorStop(0.45, isProHD ? '#3d7135' : '#315d2e');
+  baseGrad.addColorStop(0.86, isProHD ? '#356435' : '#2a512b');
+  baseGrad.addColorStop(1.0, '#254728');
   ctx.fillStyle = baseGrad;
   ctx.fillRect(0, 0, size, size);
 
@@ -1269,12 +1247,16 @@ export function createOutfieldGrassTextures(renderer) {
     ctx.fill();
   }
 
-  // Subtle vertical straight pitch-cut mowing bands (adds crisp broadcast mowing shimmer without square blocks)
-  const bandCount = 22;
-  const bandW = size / bandCount;
-  for (let i = 0; i < bandCount; i++) {
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(74, 222, 128, 0.048)' : 'rgba(2, 32, 16, 0.052)';
-    ctx.fillRect(i * bandW, 0, bandW, size);
+  // Blended turf variation keeps the alternating mower passes visible.
+  for (let i = 0; i < 96; i++) {
+    const x = Math.random() * size;
+    const y = Math.random() * size;
+    const radius = 18 + Math.random() * 48;
+    const patch = ctx.createRadialGradient(x, y, 0, x, y, radius);
+    patch.addColorStop(0, i % 2 ? 'rgba(164, 153, 79, 0.10)' : 'rgba(11, 37, 20, 0.10)');
+    patch.addColorStop(1, 'transparent');
+    ctx.fillStyle = patch;
+    ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
   }
 
   // 30-yard fielding circle manicured cut edge (world r = 25m on 60m circle -> 213px radius)
@@ -1372,6 +1354,20 @@ export class ProgressivePitchSurface {
     ctx.fillStyle = 'rgba(255, 250, 235, 0.07)';
     ctx.fillRect(42, 0, 52, H);
     ctx.fillRect(162, 0, 52, H);
+
+    // Blend scuffed surface patches into the squared-off crease areas.
+    for (const end of [72, H - 72]) {
+      for (let i = 0; i < 14; i++) {
+        const x = 50 + Math.random() * (W - 100);
+        const y = end + (Math.random() - 0.5) * 80;
+        const radius = 8 + Math.random() * 16;
+        const scuff = ctx.createRadialGradient(x, y, 0, x, y, radius);
+        scuff.addColorStop(0, i % 2 ? 'rgba(246, 225, 182, 0.28)' : 'rgba(90, 64, 40, 0.24)');
+        scuff.addColorStop(1, 'transparent');
+        ctx.fillStyle = scuff;
+        ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+      }
+    }
 
     // Natural soil pores & dry turf texture
     ctx.fillStyle = 'rgba(88, 64, 38, 0.13)';

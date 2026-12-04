@@ -2273,7 +2273,7 @@ export class UIManager {
     });
 
     document.getElementById('setting-fps')?.addEventListener('change', (e) => {
-      this.app.applyGraphicsSettings(document.getElementById('setting-resolution')?.value || '1080p', e.target.value);
+      this.app.applyGraphicsSettings(document.getElementById('setting-resolution')?.value || 'auto', e.target.value);
     });
 
     document.getElementById('setting-ui-size')?.addEventListener('change', (e) => {
@@ -2505,6 +2505,13 @@ export class UIManager {
     if (!this.debugVisible) return;
     const b = this.app.batting;
     const c = b.lastContact;
+
+    const renderStats = document.getElementById('dbg-rendering');
+    if (renderStats) {
+      const canvas = this.app.renderer.domElement;
+      const text = `${this.app.measuredFps ?? '—'} FPS · ${canvas.width}×${canvas.height}`;
+      if (renderStats.textContent !== text) renderStats.textContent = text;
+    }
 
     const modeEl = document.getElementById('dbg-mode');
     if (modeEl) {
@@ -2892,6 +2899,7 @@ export class UIManager {
       gateState,
       aimDeg: Math.round(batting?.custom360AimDeg || 0),
       wheelLocked: Boolean(batting?.wheelAimLockedThisBall),
+      modeLocked: Boolean(batting?.modeLocked),
       shotMode: batting?.shotMode || 'ground',
       footwork: batting?.footwork || 'front',
       stepOutCharge: Boolean(batting?.stepOutCharge),
